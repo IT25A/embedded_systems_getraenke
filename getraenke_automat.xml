@@ -2,20 +2,10 @@
 <!DOCTYPE nta PUBLIC '-//Uppaal Team//DTD Flat System 1.6//EN' 'http://www.it.uu.se/research/group/darts/uppaal/flat-1_6.dtd'>
 <nta>
 	<declaration>// Place global declarations here.
-
-// Person specific channels 
-chan select_drink; 
+chan select_drink;
 chan insert_coin;
 chan take_drink;
-
-// User interface specific channels
-chan drink_unavailable;
-chan drink_available;
-
-// Robot arm specifric channels
-chan dispense_drink;
-
-chan move_motor;
+chan pay_up;
 
 typedef struct {
     int x;
@@ -29,90 +19,101 @@ int balance = 0;
 int price = 100;
 int bottles = 2;
 
-chan close_hatch;
-chan open_hatch;
-
 bool dispenser_contains_bottle = false;
+bool hand_in_hatch = false;
+bool alarm_light = false;
 
-chan refund;</declaration>
+urgent chan drink_unavailable;
+urgent chan drink_available;
+
+urgent chan dispense_drink;
+urgent chan move_motor;
+
+urgent chan close_hatch;
+urgent chan open_hatch;
+
+urgent chan refund;
+
+urgent chan check_hatch;
+urgent chan sensor_blocked;
+urgent chan sensor_free;
+urgent chan start_alarm;
+urgent chan stop_alarm;
+
+
+</declaration>
 	<template>
 		<name x="5" y="5">Person</name>
 		<declaration>// Place local declarations here.
 clock t;
 </declaration>
-		<location id="id0" x="-391" y="68">
-			<name x="-501" y="59">taking_time</name>
+		<location id="id0" x="-485" y="-144">
+			<name x="-655" y="-153">hand_still_in_hatch</name>
 		</location>
-		<location id="id1" x="-127" y="68">
-			<name x="-110" y="60">waiting_for_drink</name>
+		<location id="id1" x="-221" y="9">
+			<name x="-204" y="0">taking_time</name>
+			<urgent/>
 		</location>
-		<location id="id2" x="-127" y="-119">
-			<name x="-110" y="-127">waiting_to_pay</name>
+		<location id="id2" x="-221" y="-127">
+			<name x="-383" y="-136">waiting_for_drink</name>
+			<urgent/>
 		</location>
-		<location id="id3" x="-391" y="-119">
-			<name x="-408" y="-153">Idle</name>
+		<location id="id3" x="-221" y="-314">
+			<name x="-221" y="-348">waiting_to_pay</name>
 		</location>
-		<init ref="id3"/>
-		<transition id="id4">
-			<source ref="id2"/>
-			<target ref="id3"/>
-			<label kind="synchronisation" x="-289" y="-229">refund?</label>
-			<nail x="-255" y="-212"/>
-		</transition>
+		<location id="id4" x="-485" y="-314">
+			<name x="-502" y="-348">Idle</name>
+		</location>
+		<init ref="id4"/>
 		<transition id="id5">
-			<source ref="id0"/>
-			<target ref="id3"/>
-			<label kind="guard" x="-442" y="-51">t &gt;=5</label>
-			<label kind="assignment" x="-680" y="-34">dispenser_contains_bottle = false</label>
+			<source ref="id1"/>
+			<target ref="id1"/>
+			<label kind="guard" x="-255" y="68">t &lt; 50</label>
+			<nail x="-272" y="68"/>
+			<nail x="-178" y="68"/>
 		</transition>
 		<transition id="id6">
-			<source ref="id1"/>
-			<target ref="id0"/>
-			<label kind="synchronisation" x="-314" y="68">take_drink?</label>
-			<label kind="assignment" x="-289" y="85">t = 0</label>
+			<source ref="id2"/>
+			<target ref="id3"/>
+			<label kind="synchronisation" x="-35" y="-229">pay_up?</label>
+			<nail x="-35" y="-127"/>
+			<nail x="-35" y="-314"/>
 		</transition>
 		<transition id="id7">
-			<source ref="id2"/>
-			<target ref="id1"/>
-			<label kind="synchronisation" x="-119" y="-42">insert_coin!</label>
-			<label kind="assignment" x="-119" y="-25">balance = 100</label>
+			<source ref="id0"/>
+			<target ref="id4"/>
+			<label kind="guard" x="-553" y="-254">t &gt;= 60</label>
+			<label kind="assignment" x="-672" y="-237">hand_in_hatch = false</label>
 		</transition>
 		<transition id="id8">
+			<source ref="id1"/>
+			<target ref="id0"/>
+			<label kind="guard" x="-442" y="-85">t &gt;=50</label>
+			<label kind="assignment" x="-638" y="-68">dispenser_contains_bottle = false, 
+hand_in_hatch = true</label>
+		</transition>
+		<transition id="id9">
+			<source ref="id3"/>
+			<target ref="id4"/>
+			<label kind="synchronisation" x="-383" y="-424">refund?</label>
+			<nail x="-349" y="-407"/>
+		</transition>
+		<transition id="id10">
+			<source ref="id2"/>
+			<target ref="id1"/>
+			<label kind="synchronisation" x="-213" y="-85">take_drink?</label>
+			<label kind="assignment" x="-213" y="-68">t = 0</label>
+		</transition>
+		<transition id="id11">
 			<source ref="id3"/>
 			<target ref="id2"/>
-			<label kind="synchronisation" x="-323" y="-144">select_drink!</label>
-		</transition>
-	</template>
-	<template>
-		<name x="5" y="5">Product_sensor</name>
-		<declaration>// Place local declarations here.
-clock t;
-</declaration>
-		<location id="id9" x="-178" y="-229">
-			<name x="-161" y="-238">checking_stash</name>
-		</location>
-		<location id="id10" x="-391" y="-229">
-			<name x="-442" y="-238">Idle</name>
-		</location>
-		<init ref="id10"/>
-		<transition id="id11">
-			<source ref="id9"/>
-			<target ref="id10"/>
-			<label kind="guard" x="-331" y="-331">bottles == 0</label>
-			<label kind="synchronisation" x="-357" y="-348">drink_unavailable!</label>
-			<nail x="-289" y="-314"/>
+			<label kind="synchronisation" x="-213" y="-237">insert_coin!</label>
+			<label kind="assignment" x="-213" y="-220">balance = 100</label>
 		</transition>
 		<transition id="id12">
-			<source ref="id9"/>
-			<target ref="id10"/>
-			<label kind="guard" x="-323" y="-144">bottles &gt;= 1</label>
-			<label kind="synchronisation" x="-348" y="-127">drink_available!</label>
-			<nail x="-289" y="-144"/>
-		</transition>
-		<transition id="id13">
-			<source ref="id10"/>
-			<target ref="id9"/>
-			<label kind="synchronisation" x="-357" y="-246">select_drink?</label>
+			<source ref="id4"/>
+			<target ref="id3"/>
+			<label kind="synchronisation" x="-417" y="-339">select_drink!</label>
 		</transition>
 	</template>
 	<template>
@@ -120,8 +121,11 @@ clock t;
 		<declaration>// Place local declarations here.
 clock t;
 </declaration>
-		<location id="id14" x="263" y="0">
-			<name x="238" y="9">Change</name>
+		<location id="id13" x="263" y="-348">
+			<name x="280" y="-357">refund_needed</name>
+		</location>
+		<location id="id14" x="263" y="-25">
+			<name x="238" y="-16">Change</name>
 		</location>
 		<location id="id15" x="263" y="-110">
 			<name x="110" y="-118">Process_currency</name>
@@ -135,114 +139,173 @@ clock t;
 		<init ref="id17"/>
 		<transition id="id18">
 			<source ref="id17"/>
-			<target ref="id17"/>
-			<label kind="synchronisation" x="-484" y="-221">drink_unavailable?</label>
-			<nail x="-323" y="-297"/>
-			<nail x="-323" y="-127"/>
+			<target ref="id13"/>
+			<label kind="synchronisation" x="-68" y="-289">drink_unavailable?</label>
 		</transition>
 		<transition id="id19">
+			<source ref="id13"/>
+			<target ref="id17"/>
+			<label kind="synchronisation" x="-8" y="-365">refund!</label>
+			<nail x="-238" y="-348"/>
+		</transition>
+		<transition id="id20">
+			<source ref="id16"/>
+			<target ref="id13"/>
+			<label kind="guard" x="263" y="-314">t &gt; 60</label>
+		</transition>
+		<transition id="id21">
 			<source ref="id17"/>
 			<target ref="id16"/>
 			<label kind="synchronisation" x="-59" y="-229">drink_available?</label>
 			<label kind="assignment" x="-8" y="-212">t = 0</label>
 		</transition>
-		<transition id="id20">
+		<transition id="id22">
 			<source ref="id14"/>
 			<target ref="id17"/>
-			<label kind="synchronisation" x="-76" y="0">dispense_drink!</label>
-			<label kind="assignment" x="-110" y="17">balance = balance - price</label>
-			<nail x="-238" y="0"/>
-		</transition>
-		<transition id="id21">
-			<source ref="id16"/>
-			<target ref="id17"/>
-			<label kind="guard" x="-25" y="-314">t &gt; 60000</label>
-			<label kind="synchronisation" x="-17" y="-289">refund!</label>
-			<nail x="263" y="-289"/>
-			<nail x="-238" y="-289"/>
-		</transition>
-		<transition id="id22">
-			<source ref="id15"/>
-			<target ref="id14"/>
-			<label kind="guard" x="263" y="-76">balance &gt;= price</label>
+			<label kind="synchronisation" x="-76" y="-25">dispense_drink!</label>
+			<label kind="assignment" x="-110" y="-8">balance = balance - price</label>
+			<nail x="-238" y="-25"/>
 		</transition>
 		<transition id="id23">
 			<source ref="id15"/>
+			<target ref="id14"/>
+			<label kind="guard" x="263" y="-85">balance &gt;= price</label>
+		</transition>
+		<transition id="id24">
+			<source ref="id15"/>
 			<target ref="id16"/>
-			<label kind="guard" x="442" y="-170">balance &lt; price</label>
-			<label kind="assignment" x="493" y="-153">t =0</label>
+			<label kind="guard" x="433" y="-178">balance &lt; price</label>
+			<label kind="synchronisation" x="433" y="-144">pay_up!</label>
+			<label kind="assignment" x="433" y="-161">t = 0</label>
 			<nail x="425" y="-110"/>
 			<nail x="425" y="-212"/>
 		</transition>
-		<transition id="id24">
+		<transition id="id25">
 			<source ref="id16"/>
 			<target ref="id15"/>
-			<label kind="guard" x="187" y="-170">t &lt;= 60</label>
+			<label kind="guard" x="187" y="-178">t &lt;= 60</label>
 			<label kind="synchronisation" x="161" y="-161">insert_coin?</label>
+		</transition>
+	</template>
+	<template>
+		<name x="5" y="5">Product_sensor</name>
+		<declaration>// Place local declarations here.
+clock t;
+</declaration>
+		<location id="id26" x="-178" y="-229">
+			<name x="-161" y="-238">checking_stash</name>
+		</location>
+		<location id="id27" x="-391" y="-229">
+			<name x="-442" y="-238">Idle</name>
+		</location>
+		<init ref="id27"/>
+		<transition id="id28">
+			<source ref="id26"/>
+			<target ref="id27"/>
+			<label kind="guard" x="-331" y="-331">bottles == 0</label>
+			<label kind="synchronisation" x="-357" y="-348">drink_unavailable!</label>
+			<nail x="-289" y="-314"/>
+		</transition>
+		<transition id="id29">
+			<source ref="id26"/>
+			<target ref="id27"/>
+			<label kind="guard" x="-323" y="-144">bottles &gt;= 1</label>
+			<label kind="synchronisation" x="-348" y="-127">drink_available!</label>
+			<nail x="-289" y="-144"/>
+		</transition>
+		<transition id="id30">
+			<source ref="id27"/>
+			<target ref="id26"/>
+			<label kind="synchronisation" x="-357" y="-246">select_drink?</label>
 		</transition>
 	</template>
 	<template>
 		<name x="5" y="5">Dispenser</name>
 		<declaration>// Place local declarations here.
-
-</declaration>
-		<location id="id25" x="-10089" y="-9614">
-			<name x="-10072" y="-9622">hatch_is_open_no_drink</name>
+clock t;</declaration>
+		<location id="id31" x="-10404" y="-9647">
+			<name x="-10463" y="-9639">Taken_to_long</name>
+			<urgent/>
 		</location>
-		<location id="id26" x="-10089" y="-9732">
+		<location id="id32" x="-10404" y="-9732">
+			<name x="-10531" y="-9741">wait_for_user</name>
+			<urgent/>
+		</location>
+		<location id="id33" x="-10089" y="-9732">
 			<name x="-10072" y="-9741">Drink_is_at_open_hatch</name>
 		</location>
-		<location id="id27" x="-10089" y="-9911">
+		<location id="id34" x="-10089" y="-9911">
 			<name x="-10208" y="-9919">Motors_moved</name>
 		</location>
-		<location id="id28" x="-10089" y="-10030">
+		<location id="id35" x="-10089" y="-10030">
 			<name x="-10132" y="-10064">Move_motors</name>
 		</location>
-		<location id="id29" x="-10404" y="-10030">
+		<location id="id36" x="-10404" y="-10030">
 			<name x="-10414" y="-10064">Idle</name>
 		</location>
-		<location id="id30" x="-9741" y="-9911">
+		<location id="id37" x="-9741" y="-9911">
 			<name x="-9715" y="-9919">Move_bottle</name>
 		</location>
-		<init ref="id29"/>
-		<transition id="id31">
-			<source ref="id25"/>
-			<target ref="id29"/>
-			<label kind="guard" x="-10667" y="-9800">dispenser_contains_bottle == false</label>
-			<label kind="synchronisation" x="-10506" y="-9826">close_hatch!</label>
-			<nail x="-10404" y="-9614"/>
+		<location id="id38" x="-10404" y="-9885">
+			<name x="-10582" y="-9894">No_drink_open_hatch</name>
+		</location>
+		<init ref="id36"/>
+		<transition id="id39">
+			<source ref="id31"/>
+			<target ref="id32"/>
+			<label kind="synchronisation" x="-10523" y="-9698">start_alarm!</label>
+			<nail x="-10421" y="-9690"/>
 		</transition>
-		<transition id="id32">
-			<source ref="id26"/>
-			<target ref="id25"/>
-			<label kind="synchronisation" x="-10081" y="-9681">take_drink!</label>
+		<transition id="id40">
+			<source ref="id32"/>
+			<target ref="id31"/>
+			<label kind="guard" x="-10387" y="-9698">t &gt;= 60</label>
+			<nail x="-10387" y="-9690"/>
 		</transition>
-		<transition id="id33">
-			<source ref="id27"/>
-			<target ref="id26"/>
-			<label kind="guard" x="-10378" y="-9868">dispenser_contains_bottle == true &amp;&amp; position.x == 0 &amp;&amp; position.y == 0</label>
-			<label kind="synchronisation" x="-10081" y="-9851">open_hatch!</label>
+		<transition id="id41">
+			<source ref="id32"/>
+			<target ref="id38"/>
+			<label kind="guard" x="-10701" y="-9834">dispenser_contains_bottle == false</label>
+			<label kind="synchronisation" x="-10497" y="-9817">stop_alarm!</label>
 		</transition>
-		<transition id="id34">
-			<source ref="id30"/>
-			<target ref="id28"/>
-			<label kind="assignment" x="-9945" y="-10072">dispenser_contains_bottle = true,
-target.x=0, target.y=0</label>
+		<transition id="id42">
+			<source ref="id38"/>
+			<target ref="id36"/>
+			<label kind="synchronisation" x="-10506" y="-9979">close_hatch!</label>
+		</transition>
+		<transition id="id43">
+			<source ref="id33"/>
+			<target ref="id32"/>
+			<label kind="synchronisation" x="-10242" y="-9749">take_drink!</label>
+			<label kind="assignment" x="-10217" y="-9758">t = 0</label>
+		</transition>
+		<transition id="id44">
+			<source ref="id34"/>
+			<target ref="id33"/>
+			<label kind="guard" x="-10089" y="-9834">dispenser_contains_bottle == true &amp;&amp; position.x == 0 &amp;&amp; position.y == 0</label>
+			<label kind="synchronisation" x="-10089" y="-9817">open_hatch!</label>
+		</transition>
+		<transition id="id45">
+			<source ref="id37"/>
+			<target ref="id35"/>
+			<label kind="assignment" x="-9962" y="-10089">dispenser_contains_bottle = true,
+target.x=0, target.y=0,
+bottles = bottles - 1</label>
 			<nail x="-9741" y="-10030"/>
 		</transition>
-		<transition id="id35">
-			<source ref="id27"/>
-			<target ref="id30"/>
+		<transition id="id46">
+			<source ref="id34"/>
+			<target ref="id37"/>
 			<label kind="guard" x="-10055" y="-9911">dispenser_contains_bottle == false</label>
 		</transition>
-		<transition id="id36">
-			<source ref="id28"/>
-			<target ref="id27"/>
+		<transition id="id47">
+			<source ref="id35"/>
+			<target ref="id34"/>
 			<label kind="synchronisation" x="-10089" y="-9987">move_motor!</label>
 		</transition>
-		<transition id="id37">
-			<source ref="id29"/>
-			<target ref="id28"/>
+		<transition id="id48">
+			<source ref="id36"/>
+			<target ref="id35"/>
 			<label kind="synchronisation" x="-10319" y="-10047">dispense_drink?</label>
 			<label kind="assignment" x="-10344" y="-10030">target.x=1, target.y=1</label>
 		</transition>
@@ -251,72 +314,153 @@ target.x=0, target.y=0</label>
 		<name x="5" y="5">Motor_manager</name>
 		<declaration>// Place local declarations here.
 </declaration>
-		<location id="id38" x="-578" y="-892">
+		<location id="id49" x="-578" y="-892">
 			<name x="-561" y="-901">Motors_arrived</name>
 		</location>
-		<location id="id39" x="-578" y="-1062">
+		<location id="id50" x="-578" y="-1062">
 			<name x="-561" y="-1071">Motors_ready</name>
 		</location>
-		<location id="id40" x="-1215" y="-1062">
+		<location id="id51" x="-1215" y="-1062">
 			<name x="-1292" y="-1096">asume_start_position</name>
 		</location>
-		<location id="id41" x="-1462" y="-1062">
+		<location id="id52" x="-1462" y="-1062">
 			<name x="-1479" y="-1096">Idle</name>
 		</location>
-		<init ref="id41"/>
-		<transition id="id42">
-			<source ref="id38"/>
-			<target ref="id41"/>
+		<init ref="id52"/>
+		<transition id="id53">
+			<source ref="id49"/>
+			<target ref="id52"/>
 			<nail x="-1462" y="-892"/>
 		</transition>
-		<transition id="id43">
-			<source ref="id40"/>
-			<target ref="id40"/>
+		<transition id="id54">
+			<source ref="id51"/>
+			<target ref="id51"/>
 			<label kind="guard" x="-1462" y="-969">position.x != 0 &amp;&amp; position.y != 0 &amp;&amp; target.x != 0 &amp;&amp; target.y != 0</label>
 			<label kind="assignment" x="-1275" y="-952">position.x=0, position.y=0</label>
 			<nail x="-1173" y="-969"/>
 			<nail x="-1258" y="-969"/>
 		</transition>
-		<transition id="id44">
-			<source ref="id39"/>
-			<target ref="id38"/>
+		<transition id="id55">
+			<source ref="id50"/>
+			<target ref="id49"/>
 			<label kind="assignment" x="-654" y="-994">position = target</label>
 		</transition>
-		<transition id="id45">
-			<source ref="id40"/>
-			<target ref="id39"/>
+		<transition id="id56">
+			<source ref="id51"/>
+			<target ref="id50"/>
 			<label kind="guard" x="-1190" y="-1062">position.x == 0 &amp;&amp; position.y == 0 || target.x == 0 &amp;&amp; target.y == 0</label>
 		</transition>
-		<transition id="id46">
-			<source ref="id41"/>
-			<target ref="id40"/>
+		<transition id="id57">
+			<source ref="id52"/>
+			<target ref="id51"/>
 			<label kind="synchronisation" x="-1385" y="-1062">move_motor?</label>
+		</transition>
+	</template>
+	<template>
+		<name x="5" y="5">Alarm</name>
+		<declaration>// Place local declarations here.
+</declaration>
+		<location id="id58" x="-3629" y="-2082">
+			<name x="-3663" y="-2116">No_alarm</name>
+		</location>
+		<location id="id59" x="-3629" y="-1955">
+			<name x="-3654" y="-1946">Alarm</name>
+		</location>
+		<init ref="id58"/>
+		<transition id="id60">
+			<source ref="id59"/>
+			<target ref="id58"/>
+			<label kind="synchronisation" x="-3569" y="-2048">stop_alarm?</label>
+			<label kind="assignment" x="-3569" y="-2031">alarm_light = false</label>
+			<nail x="-3569" y="-1955"/>
+			<nail x="-3569" y="-2082"/>
+		</transition>
+		<transition id="id61">
+			<source ref="id58"/>
+			<target ref="id59"/>
+			<label kind="synchronisation" x="-3790" y="-2048">start_alarm?</label>
+			<label kind="assignment" x="-3841" y="-2031">alarm_light = true</label>
+			<nail x="-3688" y="-2082"/>
+			<nail x="-3688" y="-1955"/>
+			<nail x="-3646" y="-1955"/>
 		</transition>
 	</template>
 	<template>
 		<name x="5" y="5">Hatch_motor</name>
 		<declaration>// Place local declarations here.
 </declaration>
-		<location id="id47" x="-1385" y="-1385">
-			<name x="-1368" y="-1394">Hatch_open</name>
+		<location id="id62" x="-2031" y="-1445">
+			<name x="-2184" y="-1453">processing_answer</name>
 		</location>
-		<location id="id48" x="-1597" y="-1385">
-			<name x="-1716" y="-1394">hatch_closed</name>
+		<location id="id63" x="-1717" y="-1445">
+			<name x="-1802" y="-1436">checking_blockades</name>
 		</location>
-		<init ref="id48"/>
-		<transition id="id49">
-			<source ref="id47"/>
-			<target ref="id48"/>
-			<label kind="guard" x="-1640" y="-1334">dispenser_contains_bottle == false</label>
-			<label kind="synchronisation" x="-1546" y="-1351">close_hatch?</label>
-			<nail x="-1402" y="-1377"/>
-			<nail x="-1495" y="-1351"/>
+		<location id="id64" x="-1717" y="-1632">
+			<name x="-1700" y="-1641">Hatch_open</name>
+		</location>
+		<location id="id65" x="-2031" y="-1632">
+			<name x="-2142" y="-1649">hatch_closed</name>
+		</location>
+		<init ref="id65"/>
+		<transition id="id66">
+			<source ref="id62"/>
+			<target ref="id63"/>
+			<label kind="synchronisation" x="-1929" y="-1564">sensor_blocked?</label>
+			<nail x="-1870" y="-1547"/>
 		</transition>
-		<transition id="id50">
-			<source ref="id48"/>
-			<target ref="id47"/>
-			<label kind="synchronisation" x="-1538" y="-1428">open_hatch?</label>
-			<nail x="-1495" y="-1411"/>
+		<transition id="id67">
+			<source ref="id62"/>
+			<target ref="id65"/>
+			<label kind="synchronisation" x="-2133" y="-1555">sensor_free?</label>
+		</transition>
+		<transition id="id68">
+			<source ref="id63"/>
+			<target ref="id62"/>
+			<label kind="synchronisation" x="-1929" y="-1445">check_hatch!</label>
+		</transition>
+		<transition id="id69">
+			<source ref="id64"/>
+			<target ref="id63"/>
+			<label kind="synchronisation" x="-1708" y="-1547">close_hatch?</label>
+		</transition>
+		<transition id="id70">
+			<source ref="id65"/>
+			<target ref="id64"/>
+			<label kind="synchronisation" x="-1929" y="-1649">open_hatch?</label>
+			<nail x="-1903" y="-1632"/>
+		</transition>
+	</template>
+	<template>
+		<name x="5" y="5">Hatch_sensor</name>
+		<declaration>// Place local declarations here.
+</declaration>
+		<location id="id71" x="-2210" y="-1623">
+			<name x="-2184" y="-1632">active</name>
+		</location>
+		<location id="id72" x="-2346" y="-1623">
+			<name x="-2397" y="-1632">idle</name>
+		</location>
+		<init ref="id72"/>
+		<transition id="id73">
+			<source ref="id71"/>
+			<target ref="id72"/>
+			<label kind="guard" x="-2371" y="-1538">hand_in_hatch == false</label>
+			<label kind="synchronisation" x="-2329" y="-1555">sensor_free!</label>
+			<nail x="-2211" y="-1555"/>
+			<nail x="-2347" y="-1555"/>
+		</transition>
+		<transition id="id74">
+			<source ref="id71"/>
+			<target ref="id72"/>
+			<label kind="guard" x="-2363" y="-1700">hand_in_hatch == true</label>
+			<label kind="synchronisation" x="-2337" y="-1717">sensor_blocked!</label>
+			<nail x="-2210" y="-1683"/>
+			<nail x="-2346" y="-1683"/>
+		</transition>
+		<transition id="id75">
+			<source ref="id72"/>
+			<target ref="id71"/>
+			<label kind="synchronisation" x="-2328" y="-1640">check_hatch?</label>
 		</transition>
 	</template>
 	<system>// Place template instantiations here.
@@ -326,8 +470,10 @@ disp = Dispenser();
 motors = Motor_manager();
 hatch = Hatch_motor();
 person = Person();
-sensor = Product_sensor();
-system person, ui, disp, motors, hatch, sensor;</system>
+product_sensor = Product_sensor();
+hatch_sensor = Hatch_sensor();
+alarm = Alarm();
+system person, ui, disp, motors, hatch, product_sensor, hatch_sensor, alarm;</system>
 	<queries>
 		<query>
 			<formula>E&lt;&gt; person.taking_time</formula>
@@ -344,21 +490,31 @@ system person, ui, disp, motors, hatch, sensor;</system>
 		<query>
 			<formula>person.waiting_for_drink --&gt; person.taking_time</formula>
 			<comment/>
-			<result outcome="success" type="quality" timestamp="2026-11-30 15:03:36 +0100">
+			<option key="--diagnostic" value="-1"/>
+			<result outcome="success" type="quality" timestamp="2026-12-01 22:56:38 +0100">
+				<option key="--diagnostic" value="-1"/>
 			</result>
 		</query>
 		<query>
-			<formula>A[] not (hatch.Hatch_open and motors.Motors_ready)</formula>
+			<formula>A[] (hatch.hatch_closed imply !hand_in_hatch)</formula>
 			<comment/>
-			<result outcome="success" type="quality" timestamp="2026-11-30 15:03:38 +0100">
+			<result outcome="success" type="quality" timestamp="2026-12-01 22:59:59 +0100">
 			</result>
 		</query>
 		<query>
 			<formula>A[] not deadlock
 </formula>
-			<comment/>
+			<comment>finger quetschen
+geld klauen
+
+wenn man auswählt wird es zur schleuse gebracht
+
+es bricht automatisch ab wenn man zu lange braucht
+
+deadlock freiheit
+</comment>
 			<option key="--diagnostic" value="1"/>
-			<result outcome="success" type="quality" timestamp="2026-12-01 13:52:06 +0100">
+			<result outcome="success" type="quality" timestamp="2026-12-01 23:37:04 +0100">
 				<option key="--diagnostic" value="1"/>
 			</result>
 		</query>
