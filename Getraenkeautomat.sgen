@@ -1,0 +1,13 @@
+GeneratorModel for create::python {
+
+	const PROJECT : string = "embedded_systems_getraenke"
+
+	const FOLDER : string = "src-gen"
+
+	statechart Statechart {
+		feature Outlet {
+			targetProject = PROJECT
+			targetFolder = FOLDER
+		}
+	}
+}
