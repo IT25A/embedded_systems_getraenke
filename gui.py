@@ -1,95 +1,67 @@
 #!/usr/bin/env python3
-"""
-Grafische Oberfläche – Getränkeautomat (Tkinter)
-Handgeschriebener Code. Nutzt simulation.py als Steuerungsschicht.
-Keine externen Abhängigkeiten – nur Python-Standardbibliothek.
-"""
-
 import io
 import sys
+import time
 import threading
+from datetime import datetime
 from pathlib import Path
 
 import tkinter as tk
 
 sys.path.insert(0, str(Path(__file__).parent / "src-gen"))
-from simulation import VendingMachine   # handgeschriebener Integrationscode
-from statechart import Statechart       # generierter Code
+from simulation import VendingMachine, TimerService
+from statechart import Statechart
 
-# ---------------------------------------------------------------------------
-# Farbpalette  (helles Theme)
-# ---------------------------------------------------------------------------
-# Hintergründe
-BG       = "#F8F3F5"   # Hintergrundfarbe des gesamten Fensters
-PANEL    = "#EDEFF0"   # Hintergrund der linken Karte (Display + Aktionsbuttons)
-LOG_BG   = "#F7F7F9"   # Hintergrund des Log-Textfeldes
+BG       = "#F8F3F5"
+PANEL    = "#EDEFF0"
+LOG_BG   = "#F7F7F9"
+DISPLAY  = "#C598AF"
+DISP_DIM = "#586584"
+DISP_VAL = "#CCD3EE"
+ACCENT   = "#5A7060"
+BTN_PROD = "#CCD3EE"
+BTN_COIN = "#CCD3EE"
+BTN_CAN  = "#CCD3EE"
+BTN_HTCH = "#9FABE0"
+FG_PROD  = "#1A1D58"
+FG_COIN  = "#3D4D42"
+FG_CAN   = "#7D546A"
+FG_HTCH  = "#1A1D58"
+TEXT     = "#1A1D58"
+DIM      = "#9BA3A8"
+C_IDLE   = "#513544"
+C_PAY    = "#9FABE0"
+C_DISP   = "#C598AF"
+C_HATCH  = "#7482D2"
+LC_SYS    = "#A3AABB"
+LC_SENSOR = "#505BC5"
+LC_AKTOR  = "#7D546A"
+LC_NUTZER = "#5A7060"
+LC_FEHLER = "#A8738F"
+LC_MOTOR  = "#97B9A0"
+LC_SCEN   = "#505BC5"
+LC_PASS   = "#5A7060"
+LC_FAIL   = "#A8738F"
 
-# LCD-Display (bewusst dunkel, wie ein echter Screen-Einsatz)
-DISPLAY  = "#C598AF"   # Hintergrund des LCD-Display-Blocks
-DISP_DIM = "#586584"   # Textfarbe der Bezeichnungen im Display (GUTHABEN, PREIS, ...)
-DISP_VAL = "#CCD3EE"   # Textfarbe der Werte im Display (Betrag, Motorkoordinaten)
-
-# Header
-ACCENT   = "#5A7060"   # Hintergrundfarbe des Headers oben
-
-# Schaltflächen-Hintergründe
-BTN_PROD = "#CCD3EE"   # Hintergrundfarbe der drei Produktbuttons (Cola, Wasser, Fanta)
-BTN_COIN = "#CCD3EE"   # Hintergrundfarbe der fünf Münzbuttons (10¢ – 2€)
-BTN_CAN  = "#CCD3EE"   # Hintergrundfarbe des „Zahlung abbrechen"-Buttons
-BTN_HTCH = "#9FABE0"   # Hintergrundfarbe des „Klappe schließen"-Buttons
-
-# Schaltflächen-Textfarben
-FG_PROD  = "#1A1D58"   # Textfarbe auf den Produktbuttons
-FG_COIN  = "#3D4D42"   # Textfarbe auf den Münzbuttons
-FG_CAN   = "#7D546A"   # Textfarbe auf dem „Zahlung abbrechen"-Button
-FG_HTCH  = "#1A1D58"   # Textfarbe auf dem „Klappe schließen"-Button
-
-# Allgemeiner Text
-TEXT     = "#1A1D58"   # Allgemeine Textfarbe auf hellen Flächen (Abschnittslabel usw.)
-DIM      = "#9BA3A8"   # Textfarbe für deaktivierte Elemente und Nebentexte
-
-# Zustandsfarben (im dunklen Display-Block sichtbar)
-C_IDLE    = "#513544"  # Farbe des Zustands-Punkts (●) und -Labels wenn IDLE
-C_PAY     = "#9FABE0"  # Farbe des Zustands-Punkts und -Labels während der Zahlung
-C_DISP    = "#C598AF"  # Farbe des Zustands-Punkts und -Labels im Dispenser-Ablauf
-C_HATCH   = "#7482D2"  # Farbe des Zustands-Punkts wenn die Klappe offen ist (blinkt)
-
-# Log-Farben (Textfarben der einzelnen Nachrichtenkategorien im Log-Feld)
-LC_SYS    = "#A3AABB"  # System-Meldungen  (z. B. „Getränkeautomat gestartet")
-LC_SENSOR = "#505BC5"  # Sensor-Meldungen  (z. B. Münzerkennung, Lagerstand)
-LC_AKTOR  = "#7D546A"  # Aktor-Meldungen   (z. B. Klappe öffnet, Münzrückgabe)
-LC_NUTZER = "#5A7060"  # Nutzer-Meldungen  (z. B. Produktwahl, Abbruch)
-LC_FEHLER = "#A8738F"  # Fehler-Meldungen  (z. B. unbekannte Produkt-ID)
-LC_MOTOR  = "#97B9A0"  # Motor-Meldungen   (z. B. Schrittposition X/Y)
-
-
-# ---------------------------------------------------------------------------
-# stdout → Log-Widget umleiten
-# ---------------------------------------------------------------------------
 
 class _LogRedirector(io.TextIOBase):
     def __init__(self, cb):
         self._cb = cb
+
     def write(self, text: str) -> int:
         if text and text.strip():
             self._cb(text.strip())
         return len(text)
 
 
-# ---------------------------------------------------------------------------
-# Farbiger Button (Frame + Label)
-# tk.Button ignoriert bg auf macOS – diese Klasse umgeht das Problem.
-# ---------------------------------------------------------------------------
-
 class _FlatBtn(tk.Frame):
-
-    _DIS_BG = "#DDDFE3"   # Hintergrund wenn deaktiviert
-    _DIS_FG = "#A8ACAF"   # Text wenn deaktiviert
+    _DIS_BG = "#DDDFE3"
+    _DIS_FG = "#A8ACAF"
 
     def __init__(self, parent, text, bg, fg, active_bg,
                  active_fg="#F8F3F5", command=None,
                  font=None, padx=14, pady=10, anchor="center"):
-        super().__init__(parent, bg=bg, cursor="hand2")
+        super().__init__(parent, bg=bg)
         self._bg        = bg
         self._fg        = fg
         self._active_bg = active_bg
@@ -111,10 +83,8 @@ class _FlatBtn(tk.Frame):
         self._enabled = enabled
         if enabled:
             self._recolor(self._bg, self._fg)
-            self.config(cursor="hand2")
         else:
             self._recolor(self._DIS_BG, self._DIS_FG)
-            self.config(cursor="arrow")
 
     def set_colors(self, bg: str, fg: str, active_bg: str | None = None):
         self._bg = bg
@@ -147,64 +117,50 @@ class _FlatBtn(tk.Frame):
             self._recolor(self._bg, self._fg)
 
 
-# ---------------------------------------------------------------------------
-# VendingMachine mit Schrittmodus (Subklasse, simulation.py bleibt unverändert)
-# ---------------------------------------------------------------------------
-
 class _StepVendingMachine(VendingMachine):
-    """
-    Überschreibt _run_motors: Wenn step_mode aktiv ist, wartet der Motor-Thread
-    vor jedem Schritt auf advance_step() – so kann die GUI jeden Schritt einzeln
-    auslösen und die Motorposition im Display inspizieren.
-    """
-
     def __init__(self):
         super().__init__()
-        self.step_mode      = False
+        self.step_mode        = False
         self.waiting_for_step = False
-        self._step_event    = threading.Event()
+        self._step_event      = threading.Event()
 
     def advance_step(self):
-        """Löst den nächsten Motor-Schritt aus (wird vom GUI-Button aufgerufen)."""
         self._step_event.set()
 
     def _run_motors(self):
         S  = Statechart.State
         sc = self.sc
-        while sc.is_state_active(
-                S.main_region_dispenser_r1move_motors_motor_xstep_x):
+        while sc.is_state_active(S.main_region_dispenser_r1move_motors_motor_xstep_x):
             if self.step_mode:
-                # Auf Klick warten
                 self.waiting_for_step = True
                 self._step_event.clear()
                 self._step_event.wait()
                 self.waiting_for_step = False
-                # Falls Schrittmodus zwischendurch deaktiviert wurde: weiter ohne Pause
-            import time as _t
-            _t.sleep(0.1)
+            time.sleep(0.1)
             sc.run_cycle()
-            if sc.is_state_active(
-                    S.main_region_dispenser_r1move_motors_motor_xstep_x):
-                print(f"  [Motor]  X:{sc.current_x}/{sc.target_x}"
-                      f"  Y:{sc.current_y}/{sc.target_y}")
+            if sc.is_state_active(S.main_region_dispenser_r1move_motors_motor_xstep_x):
+                print(f"  [Motor]  X:{sc.current_x}/{sc.target_x}  Y:{sc.current_y}/{sc.target_y}")
 
 
-# ---------------------------------------------------------------------------
-# Haupt-GUI
-# ---------------------------------------------------------------------------
+class _FastTimerService(TimerService):
+    _SPEEDUP = 20
+
+    def set_timer(self, sc, event_id, time_ms, is_periodic):
+        super().set_timer(sc, event_id, time_ms // self._SPEEDUP, is_periodic)
+
 
 class VendingMachineGUI:
-
     _PRODUCTS = {
-        1: ("Cola",    100),
-        2: ("Wasser",   80),
-        3: ("Fanta",   100),
+        1: ("Cola",   100),
+        2: ("Wasser",  80),
+        3: ("Fanta",  100),
     }
     _COINS = [10, 20, 50, 100, 200]
 
     def __init__(self):
-        self._vm: VendingMachine | None = None
-        self._blink_on = True
+        self._vm: _StepVendingMachine | None = None
+        self._blink_on         = True
+        self._scenario_running = False
 
         self._root = tk.Tk()
         self._root.title("Getränkeautomat 3000")
@@ -215,31 +171,22 @@ class VendingMachineGUI:
         self._start_machine()
         self._poll()
 
-    # ------------------------------------------------------------------
-    # UI-Aufbau
-    # ------------------------------------------------------------------
-
     def _build_ui(self):
         r = self._root
 
-        # ── Header ──────────────────────────────────────────────────────
         hdr = tk.Frame(r, bg=ACCENT, pady=12)
         hdr.pack(fill="x")
         tk.Label(hdr, text="HWR GETRÄNKEAUTOMAT",
                  font=("Helvetica Neue", 16, "bold"),
                  bg=ACCENT, fg="#F8F3F5").pack()
 
-        # ── Hauptbereich ────────────────────────────────────────────────
         body = tk.Frame(r, bg=BG)
         body.pack(fill="both", expand=True, padx=20, pady=16)
 
-        # ── Linke Spalte (Karte) ────────────────────────────────────────
         card = tk.Frame(body, bg=PANEL, padx=16, pady=16,
-                        highlightthickness=1,
-                        highlightbackground="#CCD0D9")
+                        highlightthickness=1, highlightbackground="#CCD0D9")
         card.pack(side="left", fill="y", padx=(0, 18))
 
-        # ── LCD-Display ────────────────────────────────────────────────
         disp = tk.Frame(card, bg=DISPLAY, padx=14, pady=14)
         disp.pack(fill="x", pady=(0, 14))
 
@@ -278,7 +225,6 @@ class VendingMachineGUI:
                                     bg=DISPLAY, fg=DISP_DIM)
         self._motor_lbl.pack(anchor="w", pady=(1, 0))
 
-        # ── Aktions-Buttons ─────────────────────────────────────────────
         self._btn_cancel = _FlatBtn(
             card, text="✕   Zahlung abbrechen",
             bg=BTN_CAN, fg=FG_CAN, active_bg="#C598AF",
@@ -293,7 +239,6 @@ class VendingMachineGUI:
             font=("Helvetica Neue", 11), padx=14, pady=9, anchor="w")
         self._btn_hatch.pack(fill="x")
 
-        # ── Schrittmodus-Bereich ─────────────────────────────────────────
         tk.Frame(card, bg="#CCD3EE", height=1).pack(fill="x", pady=(14, 10))
 
         self._btn_step_toggle = _FlatBtn(
@@ -309,13 +254,11 @@ class VendingMachineGUI:
             command=self._next_step,
             font=("Helvetica Neue", 10), padx=14, pady=7, anchor="w")
         self._btn_step.pack(fill="x")
-        self._btn_step.set_state(False)  # starts disabled
+        self._btn_step.set_state(False)
 
-        # ── Rechte Spalte ───────────────────────────────────────────────
         right = tk.Frame(body, bg=BG)
         right.pack(side="left", fill="both", expand=True)
 
-        # Produkte
         self._section(right, "PRODUKTE")
         self._prod_btns: dict[int, _FlatBtn] = {}
         for pid, (name, cents) in self._PRODUCTS.items():
@@ -327,7 +270,6 @@ class VendingMachineGUI:
             b.pack(fill="x", pady=3)
             self._prod_btns[pid] = b
 
-        # Münzen
         self._section(right, "MÜNZEINWURF")
         coin_row = tk.Frame(right, bg=BG)
         coin_row.pack(fill="x", pady=(0, 2))
@@ -341,17 +283,37 @@ class VendingMachineGUI:
             b.pack(side="left", padx=(0, 6))
             self._coin_btns.append(b)
 
-        # Log
+        self._section(right, "SZENARIEN")
+        grid = tk.Frame(right, bg=BG)
+        grid.pack(fill="x", pady=(0, 4))
+        self._scen_btns: list[_FlatBtn] = []
+        scen_defs = [
+            (1, "1 · Normalbetrieb"),
+            (2, "2 · Produkt leer"),
+            (3, "3 · Zahlung abbr."),
+            (4, "4 · Zeitgrenzfall"),
+        ]
+        for i, (n, label) in enumerate(scen_defs):
+            b = _FlatBtn(grid, text=label,
+                         bg="#E8EAF4", fg="#1A1D58", active_bg="#505BC5",
+                         command=lambda x=n: self._run_scenario(x),
+                         font=("Helvetica Neue", 10), padx=8, pady=7)
+            b.grid(row=i // 2, column=i % 2,
+                   padx=(0, 4) if i % 2 == 0 else 0,
+                   pady=(0, 4), sticky="ew")
+            self._scen_btns.append(b)
+        grid.columnconfigure(0, weight=1)
+        grid.columnconfigure(1, weight=1)
+
         self._section(right, "EREIGNISLOG")
         log_wrap = tk.Frame(right, bg=LOG_BG,
-                             highlightthickness=1,
-                             highlightbackground="#CCD0D9")
+                             highlightthickness=1, highlightbackground="#CCD0D9")
         log_wrap.pack(fill="both", expand=True)
 
         self._log = tk.Text(log_wrap, bg=LOG_BG, fg=TEXT,
                              font=("Menlo", 10), state="disabled",
                              relief="flat", padx=10, pady=8,
-                             wrap="word", height=13, cursor="arrow")
+                             wrap="word", height=9, cursor="arrow")
         sb = tk.Scrollbar(log_wrap, command=self._log.yview,
                            bg=PANEL, troughcolor=LOG_BG, width=10)
         self._log.configure(yscrollcommand=sb.set)
@@ -364,6 +326,9 @@ class VendingMachineGUI:
         self._log.tag_config("nutzer", foreground=LC_NUTZER)
         self._log.tag_config("fehler", foreground=LC_FEHLER)
         self._log.tag_config("motor",  foreground=LC_MOTOR)
+        self._log.tag_config("scen",   foreground=LC_SCEN)
+        self._log.tag_config("pass",   foreground=LC_PASS)
+        self._log.tag_config("fail",   foreground=LC_FAIL)
 
     @staticmethod
     def _section(parent, title: str):
@@ -375,17 +340,17 @@ class VendingMachineGUI:
         tk.Frame(f, bg="#CCD3EE", height=1).pack(
             side="left", fill="x", expand=True, padx=(8, 0), pady=1)
 
-    # ------------------------------------------------------------------
-    # Maschine starten
-    # ------------------------------------------------------------------
-
     def _start_machine(self):
         sys.stdout = _LogRedirector(self._enqueue_log)
         self._vm = _StepVendingMachine()
 
-    # ------------------------------------------------------------------
-    # Polling (100 ms)
-    # ------------------------------------------------------------------
+    def _reset_machine(self, fast_timer: bool = False):
+        old_step_mode = self._vm.step_mode if self._vm else False
+        vm = _StepVendingMachine()
+        if fast_timer:
+            vm.sc.timer_service = _FastTimerService()
+        vm.step_mode = old_step_mode
+        self._vm = vm
 
     def _poll(self):
         if self._vm:
@@ -393,11 +358,10 @@ class VendingMachineGUI:
         self._root.after(100, self._poll)
 
     def _update_display(self):
-        sc = self._vm.sc
-        S  = Statechart.State
+        sc    = self._vm.sc
+        S     = Statechart.State
         label = self._vm.state_label()
 
-        # Zustandsfarbe + Blinklogik
         if "HATCH_OPEN" in label:
             self._blink_on = not self._blink_on
             color = C_HATCH if self._blink_on else DISP_DIM
@@ -412,65 +376,219 @@ class VendingMachineGUI:
         self._dot.config(fg=color)
         self._state_lbl.config(text=short, fg=color)
 
-        # Guthaben / Preis
         self._bal_lbl.config(text=f"{sc.balance / 100:.2f} €")
         if sc.price > 0:
             self._price_lbl.config(text=f"{sc.price / 100:.2f} €", fg=DISP_VAL)
         else:
             self._price_lbl.config(text="—", fg=DISP_DIM)
 
-        # Motorposition
         has_pos = sc.current_x or sc.current_y
         self._motor_lbl.config(
             text=f"X: {sc.current_x}   Y: {sc.current_y}",
             fg=DISP_VAL if has_pos else DISP_DIM)
 
-        # Button-Zustände
-        in_idle    = sc.is_state_active(S.main_region_idle)
-        in_payment = sc.is_state_active(S.main_region_payment_r1await_money)
-        in_hatch   = sc.is_state_active(
-            S.main_region_dispenser_r1hatch_hatch_motor_open)
-
-        for b in self._prod_btns.values():
-            b.set_state(in_idle)
-        for b in self._coin_btns:
-            b.set_state(in_payment)
-        self._btn_cancel.set_state(in_payment)
-        self._btn_hatch.set_state(in_hatch)
-
-        # Schrittmodus: "Nächster Schritt" nur aktiv wenn Motor auf Klick wartet
+        self._btn_step_toggle.set_state(True)
         self._btn_step.set_state(self._vm.waiting_for_step)
 
-    # ------------------------------------------------------------------
-    # Log
-    # ------------------------------------------------------------------
+        if not self._scenario_running:
+            in_idle    = sc.is_state_active(S.main_region_idle)
+            in_payment = sc.is_state_active(S.main_region_payment_r1await_money)
+            in_hatch   = sc.is_state_active(S.main_region_dispenser_r1hatch_hatch_motor_open)
+            for b in self._prod_btns.values():
+                b.set_state(in_idle)
+            for b in self._coin_btns:
+                b.set_state(in_payment)
+            self._btn_cancel.set_state(in_payment)
+            self._btn_hatch.set_state(in_hatch)
+            for b in self._scen_btns:
+                b.set_state(True)
 
     def _enqueue_log(self, text: str):
         self._root.after(0, self._append_log, text)
 
     def _append_log(self, text: str):
-        tag = "sys"
-        if   "[Sensor]" in text: tag = "sensor"
-        elif "[Aktor]"  in text: tag = "aktor"
-        elif "[Nutzer]" in text: tag = "nutzer"
-        elif "[Fehler]" in text: tag = "fehler"
-        elif "[Motor]"  in text: tag = "motor"
+        ts = datetime.now().strftime("%H:%M:%S")
+
+        if   "✅" in text:                                    tag = "pass"
+        elif "❌" in text or "⚠" in text:                    tag = "fail"
+        elif text.startswith(("═", "─", "SZENARIO", "  ──")): tag = "scen"
+        elif "[Sensor]" in text:                              tag = "sensor"
+        elif "[Aktor]"  in text:                              tag = "aktor"
+        elif "[Nutzer]" in text:                              tag = "nutzer"
+        elif "[Fehler]" in text:                              tag = "fehler"
+        elif "[Motor]"  in text:                              tag = "motor"
+        else:                                                 tag = "sys"
+
+        line = f"{ts}  {text}\n" if text.startswith("[") or text.startswith("  ") else f"{text}\n"
 
         self._log.config(state="normal")
-        self._log.insert("end", text + "\n", tag)
+        self._log.insert("end", line, tag)
         self._log.see("end")
         self._log.config(state="disabled")
 
-    # ------------------------------------------------------------------
-    # Button-Aktionen
-    # ------------------------------------------------------------------
+    def _set_all_btns(self, enabled: bool):
+        for b in list(self._prod_btns.values()) + self._coin_btns + self._scen_btns:
+            b.set_state(enabled)
+        self._btn_cancel.set_state(enabled)
+        self._btn_hatch.set_state(enabled)
+        self._btn_step.set_state(False)
+
+    def _wait_state(self, state, timeout: float = 10.0) -> bool:
+        t = 0.0
+        while t < timeout:
+            if self._vm.sc.is_state_active(state):
+                return True
+            time.sleep(0.1)
+            t += 0.1
+        return False
+
+    def _chk(self, ok: bool, msg: str) -> bool:
+        print(f"  {'✅' if ok else '❌'} {msg}")
+        return ok
+
+    def _run_scenario(self, n: int):
+        self._scenario_running = True
+        self._set_all_btns(False)
+        threading.Thread(target=self._exec_scenario, args=[n], daemon=True).start()
+
+    def _exec_scenario(self, n: int):
+        try:
+            {1: self._scenario_1, 2: self._scenario_2,
+             3: self._scenario_3, 4: self._scenario_4}[n]()
+        finally:
+            self._scenario_running = False
+
+    def _scenario_1(self):
+        S = Statechart.State
+        print("═" * 56)
+        print("SZENARIO 1 – Normalbetrieb")
+        print("  Ausgangszustand : IDLE, Lager voll (3×)")
+        print("  Eingabe         : Cola (ID 1), Einwurf 100 Ct")
+        print("  Erwartet        : IDLE → AWAIT_MONEY → HATCH_OPEN → IDLE")
+        print("─" * 56)
+        self._reset_machine()
+        time.sleep(0.1)
+        passed = True
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_idle), "Ausgangszustand == IDLE")
+        self._vm.select_product(1)
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_payment_r1await_money), "nach Produktwahl → AWAIT_MONEY")
+        self._vm.insert_coin(100)
+        ok = self._wait_state(S.main_region_dispenser_r1hatch_hatch_motor_open, 10)
+        passed &= self._chk(ok, "nach Einwurf → HATCH_OPEN (innerhalb 10 s)")
+        self._vm.close_hatch()
+        time.sleep(0.3)
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_idle), "nach Klappe schließen → IDLE")
+        passed &= self._chk(self._vm.sc.balance == 0, f"Kontostand == 0  (ist: {self._vm.sc.balance})")
+        print("─" * 56)
+        print(f"{'✅ SZENARIO 1 BESTANDEN' if passed else '❌ SZENARIO 1 NICHT BESTANDEN'}")
+        print("═" * 56)
+
+    def _scenario_2(self):
+        S = Statechart.State
+        print("═" * 56)
+        print("SZENARIO 2 – Störfall: Produkt nicht vorrätig")
+        print("  Ausgangszustand : IDLE, Wasser-Lager = 0")
+        print("  Eingabe         : Wasser wählen (ID 2)")
+        print("  Erwartet        : Automat bleibt in IDLE, keine Zahlung")
+        print("─" * 56)
+        self._reset_machine()
+        time.sleep(0.1)
+        self._vm._stock[2] = 0
+        passed = True
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_idle), "Ausgangszustand == IDLE")
+        self._vm.select_product(2)
+        time.sleep(0.2)
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_idle), "nach Wahl von leerem Produkt → weiterhin IDLE")
+        passed &= self._chk(self._vm.sc.balance == 0, f"Kontostand == 0  (ist: {self._vm.sc.balance})")
+        passed &= self._chk(self._vm.sc.price == 0, f"Preis == 0  (ist: {self._vm.sc.price})")
+        print("─" * 56)
+        print(f"{'✅ SZENARIO 2 BESTANDEN' if passed else '❌ SZENARIO 2 NICHT BESTANDEN'}")
+        print("═" * 56)
+
+    def _scenario_3(self):
+        S = Statechart.State
+        print("═" * 56)
+        print("SZENARIO 3 – Störfall: Zahlung abbrechen")
+        print("  Ausgangszustand : IDLE")
+        print("  Eingabe         : Cola wählen, 50 Ct einwerfen, abbrechen")
+        print("  Erwartet        : Rückgabe 50 Ct, zurück zu IDLE")
+        print("─" * 56)
+        self._reset_machine()
+        time.sleep(0.1)
+        passed = True
+        self._vm.select_product(1)
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_payment_r1await_money), "nach Produktwahl → AWAIT_MONEY")
+        self._vm.insert_coin(50)
+        time.sleep(0.2)
+        passed &= self._chk(self._vm.sc.balance == 50, f"Guthaben == 50 Ct nach Einwurf  (ist: {self._vm.sc.balance})")
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_payment_r1await_money), "nach 50 Ct → weiterhin AWAIT_MONEY (Preis 100 Ct)")
+        self._vm.cancel_payment()
+        time.sleep(0.2)
+        passed &= self._chk(self._vm.sc.is_state_active(S.main_region_idle), "nach Abbruch → IDLE")
+        passed &= self._chk(self._vm.sc.balance == 0, f"Kontostand nach Abbruch == 0  (ist: {self._vm.sc.balance})")
+        print("─" * 56)
+        print(f"{'✅ SZENARIO 3 BESTANDEN' if passed else '❌ SZENARIO 3 NICHT BESTANDEN'}")
+        print("═" * 56)
+
+    def _scenario_4(self):
+        S        = Statechart.State
+        LIMIT    = 3.0
+        passed_all = True
+
+        print("═" * 56)
+        print("SZENARIO 4 – Zeitlicher Grenzfall (Beacon-Licht-Timeout)")
+        print(f"  Timer-Speedup: 20×  →  Timeout = {LIMIT:.0f} s  (original 60 s)")
+        print("  Zeitauflösung: 100 ms (threading.Timer / time.sleep)")
+        print("─" * 56)
+
+        variants = [
+            ("A", LIMIT - 2.0, "kein Alarm erwartet  (deutlich vor Timeout)"),
+            ("B", LIMIT - 0.1, "Grenzfall  (Rennbedingung, 100 ms Auflösung)"),
+            ("C", LIMIT + 1.0, "Alarm erwartet  (deutlich nach Timeout)"),
+        ]
+
+        for tag, wait_s, expected in variants:
+            print(f"\n  ── Variante {tag}: warte {wait_s:.1f} s nach Klappe-Öffnen ──")
+            print(f"  Erwartet: {expected}")
+
+            self._reset_machine(fast_timer=True)
+            time.sleep(0.1)
+            self._vm.select_product(1)
+            self._vm.insert_coin(100)
+
+            if not self._wait_state(S.main_region_dispenser_r1hatch_hatch_motor_open, timeout=10):
+                self._chk(False, f"Var {tag}: HATCH_OPEN nicht erreicht → ABBRUCH")
+                passed_all = False
+                continue
+
+            time.sleep(wait_s)
+            beacon_on = self._vm.sc.is_state_active(S.main_region_dispenser_r1hatch_beacon_light_on)
+            self._vm.close_hatch()
+            time.sleep(0.3)
+            back_idle = self._vm.sc.is_state_active(S.main_region_idle)
+
+            if tag == "A":
+                ok  = self._chk(not beacon_on, f"Var A: Beacon-Licht AUS nach {wait_s:.1f} s")
+                ok &= self._chk(back_idle, "Var A: Endzustand == IDLE")
+            elif tag == "B":
+                state_str = "AN" if beacon_on else "AUS"
+                print(f"  ⚠ Var B: Beacon = {state_str}  (Rennbedingung, nicht deterministisch)")
+                ok = self._chk(back_idle, "Var B: Endzustand == IDLE (obligatorisch)")
+            else:
+                ok  = self._chk(beacon_on, f"Var C: Beacon-Licht AN nach {wait_s:.1f} s")
+                ok &= self._chk(back_idle, "Var C: Endzustand == IDLE")
+
+            passed_all &= ok
+
+        print("─" * 56)
+        print(f"{'✅ SZENARIO 4 BESTANDEN' if passed_all else '❌ SZENARIO 4 TEILWEISE NICHT BESTANDEN'}")
+        print("═" * 56)
 
     def _select(self, pid: int):
         self._vm.select_product(pid)
 
     def _coin(self, cents: int):
-        threading.Thread(target=self._vm.insert_coin,
-                         args=[cents], daemon=True).start()
+        threading.Thread(target=self._vm.insert_coin, args=[cents], daemon=True).start()
 
     def _cancel(self):
         self._vm.cancel_payment()
@@ -485,15 +603,11 @@ class VendingMachineGUI:
             print("[System]  Schrittmodus aktiviert – Motor wartet auf 'Nächster Schritt'.")
         else:
             self._btn_step_toggle.set_colors(BTN_COIN, FG_COIN, "#505BC5")
-            self._vm.advance_step()   # Motor-Thread aus dem Warten befreien
+            self._vm.advance_step()
             print("[System]  Schrittmodus deaktiviert.")
 
     def _next_step(self):
         self._vm.advance_step()
-
-    # ------------------------------------------------------------------
-    # Starten
-    # ------------------------------------------------------------------
 
     def run(self):
         self._root.mainloop()
